@@ -137,10 +137,10 @@ const isOverdue = (todo: Todo) => {
           <div 
             v-for="todo in filteredCompletedTodos" 
             :key="todo.id"
-            class="group p-4 rounded-[16px] border backdrop-blur-sm transition-all duration-300 cursor-pointer opacity-60 hover:opacity-100"
+            class="group p-4 rounded-[16px] border backdrop-blur-sm transition-all duration-300 cursor-pointer opacity-70 hover:opacity-100"
             :class="props.selectedId === todo.id
               ? 'border-black/30 bg-[#f0ebe2] shadow-[0_14px_30px_rgba(15,23,42,0.08),inset_0_0_0_1px_rgba(15,23,42,0.05)] dark:border-white/36 dark:bg-white/[0.12] dark:shadow-[0_14px_30px_rgba(0,0,0,0.26),inset_0_0_0_1px_rgba(255,255,255,0.14)]'
-              : 'border-black/[0.03] dark:border-white/18 bg-white/30 dark:bg-black/[0.60] hover:bg-white/50 dark:hover:bg-black/[0.72] dark:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)]'"
+              : 'border-black/10 dark:border-white/28 bg-white/30 dark:bg-black/[0.60] hover:bg-white/50 dark:hover:bg-black/[0.72] dark:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.10)]'"
             @click="emit('edit', todo)"
           >
             <div class="flex items-center gap-3">

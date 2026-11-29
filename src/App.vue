@@ -217,7 +217,7 @@ const handleSaveNote = async (note: Partial<Note>) => {
             <div class="pointer-events-auto flex items-center justify-center gap-2">
               <button
                 type="button"
-                class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-black/[0.06] bg-white text-black shadow-[0_10px_24px_rgba(15,23,42,0.12)] transition-colors hover:bg-white/95 dark:border-white/16 dark:bg-black/[0.78] dark:text-white dark:hover:bg-black/[0.88] dark:shadow-[0_10px_24px_rgba(0,0,0,0.32)]"
+                class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-black/[0.06] bg-white text-black shadow-[0_10px_24px_rgba(15,23,42,0.12)] transition-colors hover:bg-white/95 dark:border-white/30 dark:bg-black/[0.78] dark:text-white dark:hover:bg-black/[0.88] dark:shadow-[0_10px_24px_rgba(0,0,0,0.32)]"
                 @click.stop="handleAddNew"
                 :title="activeView === 'todo' ? $t('todo.newTodo') : $t('note.newNote')"
               >
@@ -232,7 +232,7 @@ const handleSaveNote = async (note: Partial<Note>) => {
               />
               <button
                 type="button"
-                class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-black/[0.06] bg-white text-black shadow-[0_10px_24px_rgba(15,23,42,0.12)] transition-colors hover:bg-white/95 dark:border-white/16 dark:bg-black/[0.78] dark:text-white dark:hover:bg-black/[0.88] dark:shadow-[0_10px_24px_rgba(0,0,0,0.32)]"
+                class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-black/[0.06] bg-white text-black shadow-[0_10px_24px_rgba(15,23,42,0.12)] transition-colors hover:bg-white/95 dark:border-white/30 dark:bg-black/[0.78] dark:text-white dark:hover:bg-black/[0.88] dark:shadow-[0_10px_24px_rgba(0,0,0,0.32)]"
                 @click.stop="openSettingsPage"
                 :title="$t('settings.title')"
               >
