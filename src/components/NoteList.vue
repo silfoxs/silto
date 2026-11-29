@@ -6,6 +6,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import Input from '@/components/ui/Input.vue'
 import type { Note } from '@/types'
 import { useI18n } from 'vue-i18n'
+import { htmlToPlainText, sanitizeHtml } from '@/lib/sanitizeHtml'
 
 const { locale } = useI18n()
 const { sortedNotes, loadNotes, deleteNote } = useNotes()
@@ -44,7 +45,7 @@ const filteredNotes = computed(() => {
   if (!query) return sortedNotes.value
 
   return sortedNotes.value.filter((note) => {
-    const plainContent = (note.content || '').replace(/<[^>]*>/g, ' ')
+    const plainContent = htmlToPlainText(note.content)
     return `${note.title || ''} ${plainContent}`.toLowerCase().includes(query)
   })
 })
@@ -62,7 +63,7 @@ const formatDate = (dateStr: string) => {
 
 <template>
   <div class="flex flex-col h-full overflow-hidden">
-    <div class="flex-1 overflow-y-auto p-4 pt-16 pb-24 space-y-3">
+    <div class="flex-1 overflow-y-auto p-4 pt-12 pb-24 space-y-3">
       <div class="sticky top-0 z-10 pb-3">
         <div class="relative">
           <Search class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/35" />
@@ -89,7 +90,7 @@ const formatDate = (dateStr: string) => {
             <div
               v-if="note.content"
               class="rich-preview mt-1.5 text-xs text-muted-foreground"
-              v-html="note.content"
+              v-html="sanitizeHtml(note.content)"
             ></div>
             <p class="text-xs text-muted-foreground mt-2">
               {{ formatDate(note.updated_at) }}

@@ -12,6 +12,7 @@ const props = defineProps<{
   modelValue: string
   placeholder?: string
   scrollKey?: string
+  fillHeight?: boolean
 }>()
 
 const emitValue = defineEmits<{
@@ -69,7 +70,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="relative flex h-[420px] w-full flex-col border border-black/[0.06] dark:border-white/24 rounded-[18px] bg-white/50 dark:bg-black/[0.72] backdrop-blur-xl transition-all duration-200 focus-within:border-black/20 focus-within:ring-2 focus-within:ring-black/10 dark:focus-within:border-white/40 dark:focus-within:ring-white/15 overflow-hidden shadow-[0_10px_24px_rgba(15,23,42,0.05)] dark:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.10)]">
+  <div :class="[
+    props.fillHeight ? 'h-full min-h-0' : 'h-[420px]',
+    'relative flex w-full flex-col border border-black/[0.06] dark:border-white/24 rounded-[18px] bg-white/50 dark:bg-black/[0.72] backdrop-blur-xl transition-all duration-200 focus-within:border-black/20 focus-within:ring-2 focus-within:ring-black/10 dark:focus-within:border-white/40 dark:focus-within:ring-white/15 overflow-hidden shadow-[0_10px_24px_rgba(15,23,42,0.05)] dark:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.10)]'
+  ]">
     <div v-if="editor" class="flex flex-wrap items-center gap-1.5 px-3 py-2.5 border-b border-black/[0.05] dark:border-white/20 bg-white/55 dark:bg-black/[0.84]">
       <Button
         type="button"

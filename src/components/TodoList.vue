@@ -6,6 +6,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import Input from '@/components/ui/Input.vue'
 import type { Todo } from '@/types'
 import { useI18n } from 'vue-i18n'
+import { htmlToPlainText, sanitizeHtml } from '@/lib/sanitizeHtml'
 
 const { locale } = useI18n()
 const { activeTodos, completedTodos, loadTodos, toggleTodo, deleteTodo } = useTodos()
@@ -47,7 +48,7 @@ const matchesQuery = (todo: Todo) => {
   const query = searchQuery.value.trim().toLowerCase()
   if (!query) return true
 
-  const plainContent = (todo.content || '').replace(/<[^>]*>/g, ' ')
+  const plainContent = htmlToPlainText(todo.content)
   return `${todo.title} ${plainContent}`.toLowerCase().includes(query)
 }
 
@@ -72,7 +73,7 @@ const isOverdue = (todo: Todo) => {
 
 <template>
   <div class="flex flex-col h-full overflow-hidden">
-    <div class="flex-1 overflow-y-auto p-4 pt-16 pb-24 space-y-3">
+    <div class="flex-1 overflow-y-auto p-4 pt-12 pb-24 space-y-3">
       <div class="sticky top-0 z-10 pb-3">
         <div class="relative">
           <Search class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/35" />
@@ -111,7 +112,7 @@ const isOverdue = (todo: Todo) => {
               <div
                 v-if="todo.content"
                 class="rich-preview mt-1 text-xs text-muted-foreground"
-                v-html="todo.content"
+                v-html="sanitizeHtml(todo.content)"
               ></div>
               <div v-if="todo.remind_time" class="flex items-center gap-1 mt-2 text-xs text-primary">
                 <Clock class="w-3 h-3" />
@@ -153,7 +154,7 @@ const isOverdue = (todo: Todo) => {
                 <div
                   v-if="todo.content"
                   class="rich-preview mt-1 text-xs text-muted-foreground line-through"
-                  v-html="todo.content"
+                  v-html="sanitizeHtml(todo.content)"
                 ></div>
               </div>
               <button

@@ -1,4 +1,4 @@
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import type { Settings, Theme } from '../types'
@@ -8,6 +8,58 @@ const settings = ref<Settings>({
     theme: 'system',
     language: 'zh-CN',
 })
+
+let systemThemeMediaQuery: MediaQueryList | null = null
+let unlistenSettings: (() => void) | undefined
+
+const handleSystemThemeChange = () => {
+    if (settings.value.theme === 'system') {
+        void applyTheme('system')
+    }
+}
+
+function updateSystemThemeListener(theme: Theme) {
+    if (typeof window === 'undefined') return
+
+    if (theme === 'system') {
+        if (!systemThemeMediaQuery) {
+            systemThemeMediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
+            systemThemeMediaQuery.addEventListener('change', handleSystemThemeChange)
+        }
+        return
+    }
+
+    systemThemeMediaQuery?.removeEventListener('change', handleSystemThemeChange)
+    systemThemeMediaQuery = null
+}
+
+async function applyTheme(theme: Theme) {
+    const { getCurrentWindow } = await import('@tauri-apps/api/window')
+    const tauriWindow = getCurrentWindow()
+
+    updateSystemThemeListener(theme)
+
+    let effectiveTheme: 'light' | 'dark' = 'light'
+
+    if (theme === 'system') {
+        effectiveTheme = systemThemeMediaQuery?.matches ? 'dark' : 'light'
+    } else {
+        effectiveTheme = theme
+    }
+
+    if (effectiveTheme === 'dark') {
+        document.documentElement.classList.add('dark')
+    } else {
+        document.documentElement.classList.remove('dark')
+    }
+
+    try {
+        await tauriWindow.setTheme(effectiveTheme)
+        await invoke('apply_vibrancy', { theme: effectiveTheme })
+    } catch (e) {
+        console.error('Failed to set window theme or vibrancy:', e)
+    }
+}
 
 export function useSettings() {
     const loadSettings = async () => {
@@ -47,56 +99,23 @@ export function useSettings() {
         })
     }
 
-    const applyTheme = async (theme: Theme) => {
-        const { getCurrentWindow } = await import('@tauri-apps/api/window')
-        const tauriWindow = getCurrentWindow()
-
-        let effectiveTheme: 'light' | 'dark' = 'light'
-
-        if (theme === 'system') {
-            const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
-            effectiveTheme = mediaQuery.matches ? 'dark' : 'light'
-
-            // Add listener for system theme changes
-            mediaQuery.onchange = () => {
-                if (settings.value.theme === 'system') {
-                    applyTheme('system')
-                }
-            }
-        } else {
-            effectiveTheme = theme
-        }
-
-        // Apply dark class for CSS
-        if (effectiveTheme === 'dark') {
-            document.documentElement.classList.add('dark')
-        } else {
-            document.documentElement.classList.remove('dark')
-        }
-
-        // Set window theme and vibrancy to fix macOS background issue
-        try {
-            await tauriWindow.setTheme(effectiveTheme)
-            // Re-apply vibrancy with theme-specific material to avoid gray background
-            await invoke('apply_vibrancy', { theme: effectiveTheme })
-        } catch (e) {
-            console.error('Failed to set window theme or vibrancy:', e)
-        }
-    }
-
     onMounted(() => {
-        loadSettings()
+        void loadSettings()
 
-        // Listen for settings changes from other windows
-        const unlisten = listen<Settings>('settings-changed', async (event) => {
+        void listen<Settings>('settings-changed', async (event) => {
             console.log('Settings changed event received:', event.payload)
             settings.value = event.payload
             await applyTheme(event.payload.theme)
+        }).then((stop) => {
+            unlistenSettings = stop
         })
+    })
 
-        return () => {
-            unlisten.then(f => f())
-        }
+    onBeforeUnmount(() => {
+        unlistenSettings?.()
+        unlistenSettings = undefined
+        systemThemeMediaQuery?.removeEventListener('change', handleSystemThemeChange)
+        systemThemeMediaQuery = null
     })
 
     return {

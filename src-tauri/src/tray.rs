@@ -20,12 +20,9 @@ use objc::{class, msg_send, sel, sel_impl};
 
 pub fn create_tray(app: &AppHandle) -> Result<TrayIcon, tauri::Error> {
     // 获取当前语言设置
-    let store = app.store("store.json").map_err(|e| {
-        tauri::Error::Io(std::io::Error::new(
-            std::io::ErrorKind::Other,
-            e.to_string(),
-        ))
-    })?;
+    let store = app
+        .store("store.json")
+        .map_err(|e| tauri::Error::Io(std::io::Error::other(e.to_string())))?;
     let settings_value = store.get("settings");
 
     let lang = if let Some(value) = settings_value {
@@ -66,7 +63,7 @@ pub fn create_tray(app: &AppHandle) -> Result<TrayIcon, tauri::Error> {
     // 加载图标
     let icon_bytes = include_bytes!("../icons/icon-menubar.png");
     let icon_image = image::load_from_memory(icon_bytes)
-        .map_err(|e| tauri::Error::Io(std::io::Error::new(std::io::ErrorKind::Other, e)))?
+        .map_err(|e| tauri::Error::Io(std::io::Error::other(e)))?
         .to_rgba8();
     let (width, height) = icon_image.dimensions();
     let icon = Image::new(icon_image.as_raw(), width, height);
@@ -82,15 +79,21 @@ pub fn create_tray(app: &AppHandle) -> Result<TrayIcon, tauri::Error> {
                 show_main_window(app);
             }
             "add_todo" => {
-                app.emit("tray-add-todo", ()).unwrap();
+                if let Err(error) = app.emit("tray-add-todo", ()) {
+                    eprintln!("Failed to emit tray-add-todo: {error}");
+                }
                 show_main_window(app);
             }
             "add_note" => {
-                app.emit("tray-add-note", ()).unwrap();
+                if let Err(error) = app.emit("tray-add-note", ()) {
+                    eprintln!("Failed to emit tray-add-note: {error}");
+                }
                 show_main_window(app);
             }
             "settings" => {
-                app.emit("tray-settings", ()).unwrap();
+                if let Err(error) = app.emit("tray-settings", ()) {
+                    eprintln!("Failed to emit tray-settings: {error}");
+                }
                 show_main_window(app);
             }
             "quit" => {
@@ -106,15 +109,11 @@ pub fn create_tray(app: &AppHandle) -> Result<TrayIcon, tauri::Error> {
                 ..
             } = event
             {
-                match button {
-                    tauri::tray::MouseButton::Left => {
-                        // 只在鼠标松开时处理，避免按下和松开都触发
-                        if button_state == tauri::tray::MouseButtonState::Up {
-                            let app = tray.app_handle();
-                            show_popup_window(app, position);
-                        }
-                    }
-                    _ => {}
+                if button == tauri::tray::MouseButton::Left
+                    && button_state == tauri::tray::MouseButtonState::Up
+                {
+                    let app = tray.app_handle();
+                    show_popup_window(app, position);
                 }
             }
         })
@@ -173,12 +172,18 @@ fn show_popup_window(app: &AppHandle, click_pos: tauri::PhysicalPosition<f64>) {
         let is_visible = window.is_visible().unwrap_or(false);
 
         if is_visible {
-            let _ = window.hide();
+            if let Err(error) = window.hide() {
+                eprintln!("Failed to hide popup window: {error}");
+            }
         } else {
             // Position window near tray icon using click position
             position_popup_near_tray(&window, click_pos);
-            let _ = window.show();
-            let _ = window.set_focus();
+            if let Err(error) = window.show() {
+                eprintln!("Failed to show popup window: {error}");
+            }
+            if let Err(error) = window.set_focus() {
+                eprintln!("Failed to focus popup window: {error}");
+            }
         }
     }
 }
@@ -230,7 +235,9 @@ fn position_popup_near_tray(
             let y = menu_bar_height_pixels; // 紧贴菜单栏，CSS 中有箭头处理视觉连接
 
             let position = PhysicalPosition::new(x as i32, y as i32);
-            let _ = window.set_position(position);
+            if let Err(error) = window.set_position(position) {
+                eprintln!("Failed to position popup window: {error}");
+            }
         }
     }
 }
@@ -245,7 +252,11 @@ fn position_popup_near_tray(
 
 fn show_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
-        window.show().unwrap();
-        window.set_focus().unwrap();
+        if let Err(error) = window.show() {
+            eprintln!("Failed to show main window: {error}");
+        }
+        if let Err(error) = window.set_focus() {
+            eprintln!("Failed to focus main window: {error}");
+        }
     }
 }

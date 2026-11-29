@@ -5,6 +5,7 @@ export interface Todo {
     remind_time: string | null
     completed: boolean
     created_at: string
+    notified?: boolean
 }
 
 export interface Note {

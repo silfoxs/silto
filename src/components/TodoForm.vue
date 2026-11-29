@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, watch, onMounted } from 'vue'
 import { Calendar } from 'lucide-vue-next'
 import Input from '@/components/ui/Input.vue'
 import RichTextEditor from '@/components/ui/RichTextEditor.vue'
 import DateTimePicker from '@/components/ui/DateTimePicker.vue'
 import type { Todo } from '@/types'
+import { htmlToPlainText } from '@/lib/sanitizeHtml'
+import { useDebouncedAutosave } from '@/composables/useDebouncedAutosave'
 
 const props = defineProps<{
   todo?: Todo | null
@@ -23,7 +25,6 @@ const remindTime = ref('')
 const draftId = ref('')
 const draftCreatedAt = ref('')
 const isHydrating = ref(true)
-let autosaveTimeout: ReturnType<typeof setTimeout> | undefined
 
 const toLocalDateTimeInputValue = (value: string) => {
   const date = new Date(value)
@@ -34,12 +35,9 @@ const toLocalDateTimeInputValue = (value: string) => {
 // Initialize from props
 onMounted(() => {
   if (props.todo) {
-    // Initialize from props (handle both DB format and editor partial format)
     title.value = props.todo.title || ''
     content.value = props.todo.content || ''
-    // Handle both snake_case (DB) and camelCase (Editor pass-through)
-    const rt = (props.todo as any).remind_time || (props.todo as any).remindTime
-    remindTime.value = rt ? toLocalDateTimeInputValue(rt) : ''
+    remindTime.value = props.todo.remind_time ? toLocalDateTimeInputValue(props.todo.remind_time) : ''
     draftId.value = props.todo.id
     draftCreatedAt.value = props.todo.created_at
   } else {
@@ -76,7 +74,7 @@ const emitAutosave = () => {
     return
   }
 
-  const plainContent = content.value.replace(/<[^>]*>/g, '').trim()
+  const plainContent = htmlToPlainText(content.value).trim()
   const finalTitle = title.value.trim() || (plainContent ? plainContent.slice(0, 10) : '新建待办')
 
   emit('save', {
@@ -84,22 +82,17 @@ const emitAutosave = () => {
     title: finalTitle,
     content: content.value,
     remind_time: remindTime.value ? new Date(remindTime.value).toISOString() : null,
-    completed: props.todo?.completed || false,
+    completed: props.todo?.completed ?? false,
     created_at: draftCreatedAt.value,
   })
 }
 
-watch([title, content, remindTime], () => {
-  if (isHydrating.value) return
-  if (autosaveTimeout) clearTimeout(autosaveTimeout)
-  autosaveTimeout = setTimeout(() => {
-    emitAutosave()
-  }, 500)
-})
+const scheduleAutosave = useDebouncedAutosave(
+  emitAutosave,
+  () => isHydrating.value,
+)
 
-onBeforeUnmount(() => {
-  if (autosaveTimeout) clearTimeout(autosaveTimeout)
-})
+watch([title, content, remindTime], scheduleAutosave, { flush: 'sync' })
 
 defineExpose({
   title,
@@ -109,16 +102,17 @@ defineExpose({
 </script>
 
 <template>
-  <div class="flex flex-col h-full relative rounded-[18px] bg-white/70 dark:bg-black/[0.58] border border-transparent dark:border-white/16 dark:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)]">
-    <div class="flex-1 space-y-5 overflow-y-auto p-2">
-      <div>
-        <RichTextEditor 
-          v-model="content" 
-          :scroll-key="draftId"
-          :placeholder="$t('todo.contentPlaceholder')" 
-        />
-      </div>
+  <div class="flex h-full min-h-0 flex-col relative rounded-[18px] bg-white/70 dark:bg-black/[0.58] border border-transparent dark:border-white/16 dark:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)]">
+    <div class="min-h-0 flex-1 p-2">
+      <RichTextEditor
+        v-model="content"
+        :scroll-key="draftId"
+        :placeholder="$t('todo.contentPlaceholder')"
+        fill-height
+      />
+    </div>
 
+    <div class="grid shrink-0 grid-cols-[minmax(0,1fr)_minmax(190px,0.8fr)] items-end gap-3 px-2 pb-2">
       <div>
         <label class="text-sm font-medium mb-2 block text-foreground/85">{{ $t('todo.titleLabel') }}</label>
         <Input v-model="title" class="h-11 rounded-[18px] border-black/[0.06] dark:border-white/24 bg-white/50 dark:bg-black/[0.72] shadow-[0_10px_24px_rgba(15,23,42,0.05)] dark:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)] focus-visible:border-black/20 focus-visible:ring-2 focus-visible:ring-black/10 dark:focus-visible:border-white/40 dark:focus-visible:ring-white/15" :placeholder="$t('todo.titlePlaceholder')" />

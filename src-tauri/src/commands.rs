@@ -16,15 +16,15 @@ pub async fn get_todos(app: AppHandle) -> Result<Vec<Todo>, String> {
 }
 
 #[tauri::command]
-pub async fn save_todo(app: AppHandle, todo: Todo) -> Result<(), String> {
+pub async fn save_todo(app: AppHandle, todo: Todo) -> Result<Todo, String> {
     let db: State<Database> = app.state();
-    
+
     // Store DateTime as string (rfc3339) or rely on sqlx implementation if supported
     // Since we used TEXT in migration, we bind it carefully.
     // If sqlx converts DateTime to string automatically, it works.
-    // If not, we might need manual bind. 
+    // If not, we might need manual bind.
     // Usually sqlx sqlite + chrono works fine.
-    
+
     let mut todo = todo;
     let existing = sqlx::query_as::<_, Todo>("SELECT * FROM todos WHERE id = ?")
         .bind(&todo.id)
@@ -48,11 +48,19 @@ pub async fn save_todo(app: AppHandle, todo: Todo) -> Result<(), String> {
     }
 
     sqlx::query(
-        "INSERT OR REPLACE INTO todos (id, title, content, remind_time, completed, created_at, notified) VALUES (?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO todos (id, title, content, remind_time, completed, created_at, notified)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           title = excluded.title,
+           content = excluded.content,
+           remind_time = excluded.remind_time,
+           completed = excluded.completed,
+           created_at = excluded.created_at,
+           notified = excluded.notified",
     )
-    .bind(todo.id)
-    .bind(todo.title)
-    .bind(todo.content)
+    .bind(&todo.id)
+    .bind(&todo.title)
+    .bind(&todo.content)
     .bind(todo.remind_time)
     .bind(todo.completed)
     .bind(todo.created_at)
@@ -61,7 +69,11 @@ pub async fn save_todo(app: AppHandle, todo: Todo) -> Result<(), String> {
     .await
     .map_err(|e| format!("Failed to save todo: {}", e))?;
 
-    Ok(())
+    sqlx::query_as::<_, Todo>("SELECT * FROM todos WHERE id = ?")
+        .bind(&todo.id)
+        .fetch_one(&db.pool)
+        .await
+        .map_err(|e| format!("Failed to fetch saved todo: {}", e))
 }
 
 #[tauri::command]
@@ -86,20 +98,30 @@ pub async fn get_notes(app: AppHandle) -> Result<Vec<Note>, String> {
 }
 
 #[tauri::command]
-pub async fn save_note(app: AppHandle, note: Note) -> Result<(), String> {
+pub async fn save_note(app: AppHandle, note: Note) -> Result<Note, String> {
     let db: State<Database> = app.state();
     sqlx::query(
-        "INSERT OR REPLACE INTO notes (id, title, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?)"
+        "INSERT INTO notes (id, title, content, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           title = excluded.title,
+           content = excluded.content,
+           created_at = excluded.created_at,
+           updated_at = excluded.updated_at",
     )
-    .bind(note.id)
-    .bind(note.title)
-    .bind(note.content)
+    .bind(&note.id)
+    .bind(&note.title)
+    .bind(&note.content)
     .bind(note.created_at)
     .bind(note.updated_at)
     .execute(&db.pool)
     .await
     .map_err(|e| format!("Failed to save note: {}", e))?;
-    Ok(())
+    sqlx::query_as::<_, Note>("SELECT * FROM notes WHERE id = ?")
+        .bind(&note.id)
+        .fetch_one(&db.pool)
+        .await
+        .map_err(|e| format!("Failed to fetch saved note: {}", e))
 }
 
 #[tauri::command]
@@ -155,26 +177,36 @@ pub(crate) fn apply_window_material(
     theme: Option<&str>,
 ) -> Result<(), String> {
     use window_vibrancy::{
-        apply_liquid_glass, apply_vibrancy, clear_liquid_glass, clear_vibrancy,
-        LiquidGlassOptions, NSGlassEffectViewStyle, NSVisualEffectMaterial,
+        apply_liquid_glass, apply_vibrancy, clear_liquid_glass, clear_vibrancy, LiquidGlassOptions,
+        NSGlassEffectViewStyle, NSVisualEffectMaterial,
     };
 
     if let Some(theme) = theme {
         match theme {
             "light" => {
-                let _ = window.set_theme(Some(tauri::Theme::Light));
+                if let Err(error) = window.set_theme(Some(tauri::Theme::Light)) {
+                    eprintln!("Failed to set light window theme: {error}");
+                }
             }
             "dark" => {
-                let _ = window.set_theme(Some(tauri::Theme::Dark));
+                if let Err(error) = window.set_theme(Some(tauri::Theme::Dark)) {
+                    eprintln!("Failed to set dark window theme: {error}");
+                }
             }
             _ => {
-                let _ = window.set_theme(None);
+                if let Err(error) = window.set_theme(None) {
+                    eprintln!("Failed to reset window theme: {error}");
+                }
             }
         }
     }
 
-    let _ = clear_liquid_glass(window);
-    let _ = clear_vibrancy(window);
+    if let Err(error) = clear_liquid_glass(window) {
+        eprintln!("Failed to clear previous liquid glass material: {error}");
+    }
+    if let Err(error) = clear_vibrancy(window) {
+        eprintln!("Failed to clear previous vibrancy material: {error}");
+    }
 
     let options = LiquidGlassOptions::new(NSGlassEffectViewStyle::Clear)
         .radius(16.0)

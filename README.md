@@ -43,9 +43,9 @@ Silto 是一个面向 macOS 的菜单栏 Todo / 便签应用，基于 Tauri 2、
 ## 环境要求
 
 - macOS
-- Node.js 18+
-- pnpm 8+
-- Rust stable
+- Node.js 24.16.0
+- pnpm 10.33.0
+- Rust 1.100.1 或更高版本
 - Xcode Command Line Tools
 
 ## 快速开始
@@ -120,7 +120,7 @@ silto/
 
 Silto 使用本地持久化存储。
 
-- Todo、便签、设置都保存在本机
+- Todo 和便签存储在 SQLite，设置存储在 Tauri Store 的 `store.json`
 - 具体存储路径由 Tauri 的应用数据目录决定
 - 不依赖云端服务
 
@@ -162,8 +162,8 @@ Silto 使用本地持久化存储。
 ## 注意事项
 
 - 当前项目只面向 macOS 菜单栏场景设计
-- 内置 `Maple Mono` 字体目前直接打包了 `ttf`，体积较大
-- 如果后续要继续优化安装包大小，建议把字体转成 `woff2` 或减少字重
+- 内置 `Maple Mono` 字体目前直接打包了常用字重的 `ttf`，使用 `font-display: swap` 避免阻塞首屏，斜体使用浏览器合成样式
+- 后续可继续将字体转成 `woff2` 或减少字重
 - popup 和主窗口是两套页面，需要分别注意主题和样式一致性
 
 ## 相关文档

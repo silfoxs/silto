@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { invoke } from '@tauri-apps/api/core'
-import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
+import { getCurrentWebviewWindow, WebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { currentMonitor, type Monitor } from '@tauri-apps/api/window'
 import { emit, listen } from '@tauri-apps/api/event'
 import { ExternalLink, Clock, CheckCircle, StickyNote, Trash2, Copy, Check, X } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import type { Todo, Note, Settings, Theme } from '@/types'
+import { sanitizeHtml } from '@/lib/sanitizeHtml'
 
 const appWindow = getCurrentWebviewWindow()
 const { t, locale } = useI18n()
@@ -16,6 +17,10 @@ const { t, locale } = useI18n()
 const todos = ref<Todo[]>([])
 const notes = ref<Note[]>([])
 const popupTheme = ref<'light' | 'dark'>('light')
+let systemThemeMediaQuery: MediaQueryList | null = null
+let unlistenSettings: (() => void) | undefined
+let unlistenFocus: (() => void) | undefined
+let unlistenBlur: (() => void) | undefined
 
 const monitor = ref<Monitor | null>(null)
 const updateMonitor = async () => {
@@ -96,7 +101,7 @@ const loadPopupTheme = async () => {
 
 // 获取所有未完成的 Todo，按时间排序（有提醒时间的优先，然后按创建时间由近及远）
 const sortedTodos = computed(() => {
-  return todos.value
+  return [...todos.value]
     .filter(t => !t.completed)
     .sort((a, b) => {
       // 如果都有提醒时间，按提醒时间由近及远排序
@@ -113,7 +118,7 @@ const sortedTodos = computed(() => {
 
 // 获取所有便签，按更新时间由近及远排序
 const sortedNotes = computed(() => {
-  return notes.value
+  return [...notes.value]
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
 })
 
@@ -129,9 +134,9 @@ const loadData = async () => {
 
 // 删除确认状态
 const confirmOpen = ref(false)
-const itemToDelete = ref<{ id: number, type: 'todo' | 'note' } | null>(null)
+const itemToDelete = ref<{ id: string, type: 'todo' | 'note' } | null>(null)
 
-const confirmDelete = (id: number, type: 'todo' | 'note') => {
+const confirmDelete = (id: string, type: 'todo' | 'note') => {
   itemToDelete.value = { id, type }
   confirmOpen.value = true
 }
@@ -145,7 +150,11 @@ const handleConfirmDelete = async () => {
     } else {
       await invoke('delete_note', { id: itemToDelete.value.id })
     }
-    await loadData()
+    if (itemToDelete.value.type === 'todo') {
+      todos.value = todos.value.filter((todo) => todo.id !== itemToDelete.value?.id)
+    } else {
+      notes.value = notes.value.filter((note) => note.id !== itemToDelete.value?.id)
+    }
     await emit('refresh-data')
     itemToDelete.value = null
   } catch (error) {
@@ -251,43 +260,60 @@ const handleCopy = async () => {
   }
 }
 
+const handleSystemThemeChange = () => {
+  void loadPopupTheme()
+}
+
 onMounted(() => {
-  loadData()
+  void loadData()
   loadDisplayMode()
-  updateMonitor()
-  loadPopupTheme()
+  void updateMonitor()
+  void loadPopupTheme()
 
-  const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
-  mediaQuery.onchange = () => {
-    loadPopupTheme()
-  }
+  systemThemeMediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
+  systemThemeMediaQuery.addEventListener('change', handleSystemThemeChange)
 
-  listen<Settings>('settings-changed', (event) => {
+  void listen<Settings>('settings-changed', (event) => {
     applyPopupTheme(resolveEffectiveTheme(event.payload.theme))
+  }).then((stop) => {
+    unlistenSettings = stop
   })
   
   // 监听窗口获得焦点事件（显示时刷新数据和设置）
-  appWindow.listen('tauri://focus', () => {
+  void appWindow.listen('tauri://focus', () => {
     loadDisplayMode()
-    loadData()
-    updateMonitor()
-    loadPopupTheme()
+    void loadData()
+    void updateMonitor()
+    void loadPopupTheme()
     const saved = localStorage.getItem('language')
     if (saved) {
       locale.value = saved
     }
+  }).then((stop) => {
+    unlistenFocus = stop
   })
   
   // 点击窗口外部时隐藏
-  appWindow.listen('tauri://blur', () => {
+  void appWindow.listen('tauri://blur', () => {
     appWindow.hide()
     hoveredItem.value = null // Reset tooltip
+  }).then((stop) => {
+    unlistenBlur = stop
   })
+})
+
+onBeforeUnmount(() => {
+  systemThemeMediaQuery?.removeEventListener('change', handleSystemThemeChange)
+  systemThemeMediaQuery = null
+  unlistenSettings?.()
+  unlistenFocus?.()
+  unlistenBlur?.()
+  if (hoverTimeout) clearTimeout(hoverTimeout)
+  if (copyTimeout.value) clearTimeout(copyTimeout.value)
 })
 
 // 打开主窗口
 const openMainWindow = async () => {
-  const { WebviewWindow } = await import('@tauri-apps/api/webviewWindow')
   const mainWindow = await WebviewWindow.getByLabel('main')
   if (mainWindow) {
     await mainWindow.show()
@@ -298,7 +324,6 @@ const openMainWindow = async () => {
 
 // 点击 Todo 项
 const handleTodoClick = async (todo: Todo) => {
-  const { WebviewWindow } = await import('@tauri-apps/api/webviewWindow')
   const mainWindow = await WebviewWindow.getByLabel('main')
   if (mainWindow) {
     await mainWindow.emit('edit-todo', todo)
@@ -310,7 +335,6 @@ const handleTodoClick = async (todo: Todo) => {
 
 // 点击便签项
 const handleNoteClick = async (note: Note) => {
-  const { WebviewWindow } = await import('@tauri-apps/api/webviewWindow')
   const mainWindow = await WebviewWindow.getByLabel('main')
   if (mainWindow) {
     await mainWindow.emit('edit-note', note)
@@ -324,8 +348,8 @@ const handleNoteClick = async (note: Note) => {
 const toggleComplete = async (todo: Todo) => {
   try {
     const updatedTodo = { ...todo, completed: !todo.completed }
-    await invoke('save_todo', { todo: updatedTodo })
-    await loadData()
+    const savedTodo = await invoke<Todo>('save_todo', { todo: updatedTodo })
+    todos.value = todos.value.map((item) => item.id === savedTodo.id ? savedTodo : item)
     await emit('refresh-data')
     
     // 如果是完成操作，显示一个小提示或者只是简单的让它消失（通过 filter）
@@ -390,7 +414,7 @@ const toggleComplete = async (todo: Todo) => {
                 </div>
                 <div class="flex-1 min-w-0 overflow-hidden">
                   <div class="text-sm font-medium leading-none truncate">{{ todo.title }}</div>
-                  <div v-if="todo.content" class="popup-rich-preview text-xs text-foreground/50 mt-1.5 leading-relaxed" v-html="todo.content"></div>
+                  <div v-if="todo.content" class="popup-rich-preview text-xs text-foreground/50 mt-1.5 leading-relaxed" v-html="sanitizeHtml(todo.content)"></div>
                   <div v-if="todo.remind_time" class="text-[10px] text-primary/70 mt-1.5 flex items-center">
                     <Clock class="w-3 h-3 mr-1" />
                     {{ new Date(todo.remind_time).toLocaleString() }}
@@ -399,7 +423,7 @@ const toggleComplete = async (todo: Todo) => {
                 <!-- 删除按钮 -->
                 <button 
                   class="p-1.5 rounded-md hover:bg-red-500/10 text-foreground/40 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all duration-200 cursor-pointer pointer-events-auto relative z-10"
-                  @click.stop="confirmDelete(Number(todo.id), 'todo')"
+                  @click.stop="confirmDelete(todo.id, 'todo')"
                 >
                   <Trash2 class="w-4 h-4" />
                 </button>
@@ -427,7 +451,7 @@ const toggleComplete = async (todo: Todo) => {
               <div class="flex gap-3">
                 <div class="flex-1 min-w-0 overflow-hidden">
                   <div class="text-sm font-medium leading-none truncate">{{ note.title || '无标题' }}</div>
-                  <div class="popup-rich-preview text-xs text-foreground/50 mt-1.5 leading-relaxed" v-html="note.content"></div>
+                  <div class="popup-rich-preview text-xs text-foreground/50 mt-1.5 leading-relaxed" v-html="sanitizeHtml(note.content)"></div>
                   <div class="text-[10px] text-foreground/30 mt-2 text-right">
                     {{ new Date(note.created_at).toLocaleDateString() }}
                   </div>
@@ -435,7 +459,7 @@ const toggleComplete = async (todo: Todo) => {
                 <!-- 删除按钮 -->
                 <button 
                   class="p-1.5 rounded-md hover:bg-red-500/10 text-foreground/40 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all duration-200 h-fit self-start cursor-pointer pointer-events-auto relative z-10"
-                  @click.stop="confirmDelete(Number(note.id), 'note')"
+                  @click.stop="confirmDelete(note.id, 'note')"
                 >
                   <Trash2 class="w-4 h-4" />
                 </button>
@@ -502,7 +526,7 @@ const toggleComplete = async (todo: Todo) => {
           <div
             v-if="hoveredItem.type === 'todo' ? !!((hoveredItem.item as Todo).content) : !!((hoveredItem.item as Note).content)"
             class="popup-rich-content text-[13px] text-foreground/80 font-normal"
-            v-html="hoveredItem.type === 'todo' ? (((hoveredItem.item as Todo).content || '')) : ((hoveredItem.item as Note).content)"
+            v-html="sanitizeHtml(hoveredItem.type === 'todo' ? ((hoveredItem.item as Todo).content || '') : ((hoveredItem.item as Note).content))"
           ></div>
           <div v-else class="text-[13px] leading-6 text-foreground/60 font-normal">
             {{ t('popup.noDetails') }}

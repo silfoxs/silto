@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { Plus, Settings as SettingsIcon, Check, ChevronLeft } from 'lucide-vue-next'
@@ -29,6 +29,7 @@ const editingTodo = ref<Todo | null>(null)
 const editingNote = ref<Note | null>(null)
 const autosaveToastVisible = ref(false)
 let autosaveToastTimeout: ReturnType<typeof setTimeout> | undefined
+const unlistenCallbacks: Array<() => void> = []
 
 const viewTitle = computed(() => {
   if (activePage.value === 'settings') {
@@ -75,44 +76,49 @@ onMounted(async () => {
   }, { immediate: true })
 
   // 监听托盘菜单事件
-  await listen('tray-add-todo', () => {
+  unlistenCallbacks.push(await listen('tray-add-todo', () => {
     activePage.value = 'main'
     editingTodo.value = null
     showTodoEditor.value = true
     activeView.value = 'todo'
-  })
+  }))
 
-  await listen('tray-add-note', () => {
+  unlistenCallbacks.push(await listen('tray-add-note', () => {
     activePage.value = 'main'
     editingNote.value = null
     showNoteEditor.value = true
     activeView.value = 'note'
-  })
+  }))
 
-  await listen('tray-settings', () => {
+  unlistenCallbacks.push(await listen('tray-settings', () => {
     openSettingsPage()
-  })
+  }))
 
   // 监听来自弹窗的编辑事件
-  await listen('edit-todo', (event: any) => {
+  unlistenCallbacks.push(await listen('edit-todo', (event: any) => {
     activePage.value = 'main'
     editingTodo.value = event.payload
     showTodoEditor.value = true
     activeView.value = 'todo'
-  })
+  }))
 
-  await listen('edit-note', (event: any) => {
+  unlistenCallbacks.push(await listen('edit-note', (event: any) => {
     activePage.value = 'main'
     editingNote.value = event.payload
     showNoteEditor.value = true
     activeView.value = 'note'
-  })
+  }))
 
   // 监听刷新数据事件
-  await listen('refresh-data', async () => {
+  unlistenCallbacks.push(await listen('refresh-data', async () => {
     await loadTodos()
     await loadNotes()
-  })
+  }))
+})
+
+onBeforeUnmount(() => {
+  unlistenCallbacks.splice(0).forEach((unlisten) => unlisten())
+  if (autosaveToastTimeout) clearTimeout(autosaveToastTimeout)
 })
 
 const handleAddNew = () => {
@@ -155,15 +161,15 @@ const showAutosaveToast = () => {
 }
 
 const handleSaveTodo = async (todo: Partial<Todo>) => {
-  await saveTodo(todo as Todo)
-  editingTodo.value = todo as Todo
+  const savedTodo = await saveTodo(todo as Todo)
+  editingTodo.value = savedTodo
   showTodoEditor.value = true
   showAutosaveToast()
 }
 
 const handleSaveNote = async (note: Partial<Note>) => {
-  await saveNote(note as Note)
-  editingNote.value = note as Note
+  const savedNote = await saveNote(note as Note)
+  editingNote.value = savedNote
   showNoteEditor.value = true
   showAutosaveToast()
 }
@@ -173,9 +179,8 @@ const handleSaveNote = async (note: Partial<Note>) => {
   <!-- Main Container: Transparent + Rounded + Border -->
   <Tabs
     v-model="activeView"
-    class="flex flex-col h-screen bg-white/[0.06] dark:bg-black/[0.18] backdrop-blur-[40px] text-foreground rounded-[16px] border border-black/[0.08] dark:border-white/14 overflow-hidden relative"
+    class="flex flex-col h-screen bg-white/[0.06] dark:bg-black/[0.18] text-foreground rounded-[16px] border border-black/[0.08] dark:border-white/14 overflow-hidden relative"
   >
-    <div class="absolute inset-0 rounded-[16px] bg-white/[0.02] dark:bg-black/[0.12] z-0 pointer-events-none"></div>
     <div class="absolute inset-0 rounded-[16px] bg-white/[0.44] dark:bg-black/[0.56] z-0 pointer-events-none"></div>
 
     <!-- Title Bar -->
@@ -197,23 +202,12 @@ const handleSaveNote = async (note: Partial<Note>) => {
         <h1 class="text-xl font-bold select-none text-foreground/90 pointer-events-none">{{ viewTitle }}</h1>
       </div>
       
-      <div class="flex items-center gap-2">
-        <Button 
-          v-if="activePage === 'main'"
-          variant="ghost" 
-          size="icon"
-          @click="openSettingsPage"
-          class="hover:bg-white/10 w-8 h-8 rounded-lg"
-        >
-          <SettingsIcon class="w-4 h-4" />
-        </Button>
-      </div>
     </div>
 
     <!-- Main Content -->
     <div class="relative z-10 flex-1 min-h-0 bg-transparent">
       <div v-if="activePage === 'main'" class="flex h-full gap-2 overflow-hidden rounded-[16px] p-2">
-        <div class="min-w-0 w-[360px] shrink-0 rounded-[16px] bg-white/[0.05] dark:bg-black/[0.18] backdrop-blur-[32px] overflow-hidden relative">
+        <div class="min-w-0 w-[360px] shrink-0 rounded-[16px] bg-white/[0.05] dark:bg-black/[0.18] overflow-hidden relative">
           <div class="h-full rounded-[16px] border border-black/[0.06] bg-white dark:border-white/18 dark:bg-black/[0.64]">
             <TodoList v-if="activeView === 'todo'" :selected-id="selectedTodoId" @edit="handleEditTodo" />
             <NoteList v-else :selected-id="selectedNoteId" @edit="handleEditNote" />
@@ -236,12 +230,20 @@ const handleSaveNote = async (note: Partial<Note>) => {
                   { value: 'note', label: $t('settings.noteList') }
                 ]"
               />
+              <button
+                type="button"
+                class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-black/[0.06] bg-white text-black shadow-[0_10px_24px_rgba(15,23,42,0.12)] transition-colors hover:bg-white/95 dark:border-white/16 dark:bg-black/[0.78] dark:text-white dark:hover:bg-black/[0.88] dark:shadow-[0_10px_24px_rgba(0,0,0,0.32)]"
+                @click.stop="openSettingsPage"
+                :title="$t('settings.title')"
+              >
+                <SettingsIcon class="h-5 w-5" />
+              </button>
             </div>
           </div>
         </div>
 
-        <div class="min-w-0 flex-1 rounded-[16px] bg-white/[0.05] dark:bg-black/[0.18] backdrop-blur-[32px] overflow-hidden">
-          <div class="h-full min-h-0 rounded-[16px] border border-black/[0.06] bg-white dark:border-white/18 dark:bg-black/[0.64] p-3 pt-[3.75rem] relative">
+        <div class="min-w-0 flex-1 rounded-[16px] bg-white/[0.05] dark:bg-black/[0.18] overflow-hidden">
+          <div class="h-full min-h-0 rounded-[16px] border border-black/[0.06] bg-white dark:border-white/18 dark:bg-black/[0.64] p-3 relative">
             <TodoForm
               v-if="isTodoEditorVisible"
               :todo="editingTodo"
