@@ -74,8 +74,9 @@ const isOverdue = (todo: Todo) => {
 <template>
   <div class="flex flex-col h-full overflow-hidden">
     <div class="flex-1 overflow-y-auto p-4 pt-12 pb-24 space-y-3">
-      <div class="sticky top-0 z-10 pb-3">
-        <div class="relative">
+      <div class="sticky top-0 z-10 relative -mx-4 px-4 pb-4 pt-1">
+        <div class="pointer-events-none absolute -top-12 -bottom-10 left-0 right-0 bg-gradient-to-b from-white/92 via-white/64 to-transparent backdrop-blur-xl dark:from-black/[0.78] dark:via-black/[0.44] dark:to-transparent" style="mask-image: linear-gradient(to bottom, black 0%, black 42%, transparent 100%); -webkit-mask-image: linear-gradient(to bottom, black 0%, black 42%, transparent 100%);"></div>
+        <div class="relative z-10">
           <Search class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground/35" />
           <Input
             v-model="searchQuery"
