@@ -34,17 +34,13 @@ pub fn run() {
             // 创建系统托盘
             tray::create_tray(app.handle())?;
 
-            // Apply vibrancy (MacOS only) - 仅对主窗口应用，悬浮窗使用 CSS 模糊以支持异形（箭头）
+            // Apply native Liquid Glass on macOS with vibrancy fallback.
             if let Some(window) = app.get_webview_window("main") {
                 #[cfg(target_os = "macos")]
                 {
-                    use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial};
-                    let _ = apply_vibrancy(
-                        &window,
-                        NSVisualEffectMaterial::UnderWindowBackground,
-                        None,
-                        Some(16.0),
-                    );
+                    if let Err(error) = commands::apply_window_material(&window, None) {
+                        eprintln!("Failed to apply window material: {error}");
+                    }
                 }
             }
 

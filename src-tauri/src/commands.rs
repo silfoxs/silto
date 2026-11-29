@@ -149,16 +149,18 @@ pub async fn save_settings(app: AppHandle, settings: Settings) -> Result<(), Str
 }
 
 #[tauri::command]
-pub async fn apply_vibrancy(app: AppHandle, theme: String) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    {
-        use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial};
-        let window = app
-            .get_webview_window("main")
-            .ok_or("Main window not found")?;
+#[cfg(target_os = "macos")]
+pub(crate) fn apply_window_material(
+    window: &tauri::WebviewWindow,
+    theme: Option<&str>,
+) -> Result<(), String> {
+    use window_vibrancy::{
+        apply_liquid_glass, apply_vibrancy, clear_liquid_glass, clear_vibrancy,
+        LiquidGlassOptions, NSGlassEffectViewStyle, NSVisualEffectMaterial,
+    };
 
-        // Set transparency based on theme
-        match theme.as_str() {
+    if let Some(theme) = theme {
+        match theme {
             "light" => {
                 let _ = window.set_theme(Some(tauri::Theme::Light));
             }
@@ -169,11 +171,52 @@ pub async fn apply_vibrancy(app: AppHandle, theme: String) -> Result<(), String>
                 let _ = window.set_theme(None);
             }
         }
+    }
 
-        let material = NSVisualEffectMaterial::UnderWindowBackground;
+    let _ = clear_liquid_glass(window);
+    let _ = clear_vibrancy(window);
 
-        apply_vibrancy(&window, material, None, Some(16.0))
-            .map_err(|e| format!("Failed to apply vibrancy: {}", e))?;
+    let options = LiquidGlassOptions::new(NSGlassEffectViewStyle::Clear)
+        .radius(16.0)
+        .opaque(false)
+        .interactive(true);
+
+    match apply_liquid_glass(window, options) {
+        Ok(()) => Ok(()),
+        Err(liquid_glass_error) => apply_vibrancy(
+            window,
+            NSVisualEffectMaterial::UnderWindowBackground,
+            None,
+            Some(16.0),
+        )
+        .map_err(|vibrancy_error| {
+            format!(
+                "Liquid Glass unavailable ({liquid_glass_error}); vibrancy fallback failed ({vibrancy_error})"
+            )
+        }),
+    }
+}
+
+#[tauri::command]
+pub async fn apply_vibrancy(app: AppHandle, theme: String) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let window = app
+            .get_webview_window("main")
+            .ok_or("Main window not found")?;
+        let window_for_main_thread = window.clone();
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+
+        window
+            .run_on_main_thread(move || {
+                let result = apply_window_material(&window_for_main_thread, Some(&theme));
+                let _ = sender.send(result);
+            })
+            .map_err(|e| format!("Failed to schedule window material update: {e}"))?;
+
+        receiver
+            .await
+            .map_err(|_| "Window material update was cancelled".to_string())??;
     }
     #[cfg(not(target_os = "macos"))]
     {
