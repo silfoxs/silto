@@ -18,23 +18,23 @@ name = "tauri_app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2.7.6", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["macos-private-api", "tray-icon"] }
-tauri-plugin-opener = "2"
-tauri-plugin-store = "2"
-tauri-plugin-notification = "2"
-tauri-plugin-dialog = "2"
-tauri-plugin-clipboard-manager = "2"
+tauri = { version = "2.12.7", features = ["macos-private-api", "tray-icon"] }
+tauri-plugin-opener = "2.7.3"
+tauri-plugin-store = "2.5.1"
+tauri-plugin-notification = "2.8.1"
+tauri-plugin-dialog = "2.8.4"
+tauri-plugin-clipboard-manager = "2.5.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = { version = "0.4", features = ["serde"] }
 tokio = { version = "1", features = ["time"] }
 image = "0.25.9"
 window-vibrancy = "0.7.1"
-tauri-plugin-process = "2"
-tauri-plugin-sql = { version = "2", features = ["sqlite"] }
+tauri-plugin-process = "2.4.0"
+tauri-plugin-sql = { version = "2.6.0", features = ["sqlite"] }
 sqlx = { version = "0.8.6", features = ["runtime-tokio", "tls-native-tls", "sqlite", "chrono"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -42,4 +42,4 @@ cocoa = "0.26"
 objc = "0.2.7"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
-tauri-plugin-updater = "2"
+tauri-plugin-updater = "2.14.1"
